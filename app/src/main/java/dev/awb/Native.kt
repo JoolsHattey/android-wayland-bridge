@@ -49,6 +49,9 @@ object Native {
      * needs via [NativeCallbacks.onExclusion].
      */
     @JvmStatic external fun caption(win: Int, top: Int, height: Int, rects: IntArray, autoExclusion: Boolean)
+
+    /** Answers [NativeCallbacks.onPickFolder]: the folder's path in the chroot, or null if cancelled. */
+    @JvmStatic external fun folderPicked(id: Int, path: String?)
 }
 
 /** Called on the compositor thread; implementations hop to the main thread. */
@@ -63,4 +66,10 @@ interface NativeCallbacks {
     fun onExclusion(win: Int, rects: IntArray)
     /** [scale] maps image px to display px. */
     fun onCursor(win: Int, argb: IntArray?, width: Int, height: Int, hotX: Int, hotY: Int, scale: Float)
+    /**
+     * A Linux app asked for a folder (file chooser portal, on the portal
+     * thread). [initial] is a chroot path to start in, or empty. Answer
+     * with [Native.folderPicked].
+     */
+    fun onPickFolder(id: Int, title: String, initial: String)
 }

@@ -2,7 +2,8 @@
 //! is the source of appearance settings. It connects to the chroot's session
 //! bus (a socket in our files dir, /run/awb/bus inside the chroot) and serves
 //! org.freedesktop.portal.Settings there, so GTK and libadwaita follow
-//! Android's dark mode and accent colour, live.
+//! Android's dark mode and accent colour, live. The file chooser portal
+//! (`filechooser`) shares the connection.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Condvar, Mutex};
@@ -11,6 +12,9 @@ use std::time::Duration;
 use zbus::blocking::Connection;
 use zbus::blocking::connection::Builder;
 use zbus::zvariant::{OwnedValue, Value};
+
+use crate::filechooser::FileChooser;
+use crate::host::Host;
 
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const IFACE: &str = "org.freedesktop.portal.Settings";
@@ -106,15 +110,16 @@ impl Settings {
         OwnedValue::try_from(Value::new(Value::from(inner))).map_err(|e| PortalError::ZBus(e.into()))
     }
 
-    #[zbus(property)]
+    #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
         2
     }
 }
 
-fn connect(address: &str, portal: &Arc<Portal>) -> zbus::Result<Connection> {
+fn connect(address: &str, portal: &Arc<Portal>, host: &Arc<Host>) -> zbus::Result<Connection> {
     Builder::address(address)?
         .serve_at(PATH, Settings(portal.clone()))?
+        .serve_at(PATH, FileChooser { host: host.clone() })?
         .name("org.freedesktop.portal.Desktop")?
         .build()
 }
@@ -126,22 +131,22 @@ fn alive(conn: &Connection) -> bool {
 
 /// Keeps the portal on the bus at `address` (the bus comes and goes with
 /// the chroot's dbus-daemon) and emits SettingChanged on updates.
-pub fn run(address: String, portal: Arc<Portal>) {
+pub fn run(address: String, portal: Arc<Portal>, host: Arc<Host>) {
     let mut last_error = String::new();
     loop {
-        let conn = match connect(&address, &portal) {
+        let conn = match connect(&address, &portal, &host) {
             Ok(c) => c,
             Err(e) => {
                 let e = e.to_string();
                 if e != last_error {
-                    log::info!("settings portal: waiting for session bus {address} ({e})");
+                    log::info!("portal: waiting for session bus {address} ({e})");
                     last_error = e;
                 }
                 std::thread::sleep(Duration::from_secs(1));
                 continue;
             }
         };
-        log::info!("settings portal: serving on {address}");
+        log::info!("portal: serving on {address}");
         last_error.clear();
         let mut published = portal.get();
         loop {
@@ -173,6 +178,6 @@ pub fn run(address: String, portal: Arc<Portal>) {
             log::info!("settings portal: published {current:?}");
             published = current;
         }
-        log::info!("settings portal: lost the session bus, reconnecting");
+        log::info!("portal: lost the session bus, reconnecting");
     }
 }

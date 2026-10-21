@@ -5,6 +5,7 @@
 mod android;
 mod direct;
 mod dmabuf;
+mod filechooser;
 mod gpu;
 mod host;
 mod output;
@@ -157,8 +158,8 @@ pub extern "system" fn Java_dev_awb_Native_start(
             Ok(s) => s.into(),
             Err(_) => return 0,
         };
-        let (vm, cb) = match (env.get_java_vm(), env.new_global_ref(callbacks)) {
-            (Ok(vm), Ok(cb)) => (vm, cb),
+        let (vm, portal_vm, cb) = match (env.get_java_vm(), env.get_java_vm(), env.new_global_ref(callbacks)) {
+            (Ok(vm), Ok(portal_vm), Ok(cb)) => (vm, portal_vm, cb),
             _ => return 0,
         };
         let wake_fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
@@ -175,7 +176,10 @@ pub extern "system" fn Java_dev_awb_Native_start(
         let bus = std::path::Path::new(&path).with_file_name("bus");
         let portal = PORTAL.get_or_init(Default::default).clone();
         let address = format!("unix:path={}", bus.display());
-        let _ = std::thread::Builder::new().name("awb-portal".into()).spawn(move || portal::run(address, portal));
+        let portal_host = Arc::new(host::Host::new(portal_vm, cb.clone()));
+        let _ = std::thread::Builder::new()
+            .name("awb-portal".into())
+            .spawn(move || portal::run(address, portal, portal_host));
         let cfg = server::Config { socket_path: path };
         std::thread::Builder::new()
             .name("awb-compositor".into())
@@ -322,5 +326,15 @@ pub extern "system" fn Java_dev_awb_Native_appearance(_env: JNIEnv, _cls: JClass
         let channel = |shift: u32| ((accent as u32 >> shift) & 0xff) as f64 / 255.0;
         let accent = ((accent as u32) >> 24 != 0).then(|| (channel(16), channel(8), channel(0)));
         PORTAL.get_or_init(Default::default).set(portal::Appearance { dark: dark != 0, accent });
+    })
+}
+
+/// Answer to `NativeCallbacks.onPickFolder`: the folder's path in the
+/// chroot, or null if the user cancelled.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_awb_Native_folderPicked(mut env: JNIEnv, _cls: JClass, id: jint, path: JString) {
+    ffi_guard("folderPicked", (), || {
+        let path = (!path.is_null()).then(|| env.get_string(&path).map(String::from).ok()).flatten();
+        filechooser::folder_picked(id, path);
     })
 }

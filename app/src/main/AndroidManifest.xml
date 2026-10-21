@@ -47,6 +47,13 @@
             android:theme="@style/Toplevel"
             android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|keyboard|keyboardHidden|navigation|uiMode|fontScale|layoutDirection|colorMode|touchscreen|fontWeightAdjustment" />
 
+        <!-- Holds Android's folder picker for a Linux app's folder chooser. -->
+        <activity
+            android:name=".FolderPickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".ToplevelService"
             android:exported="true"

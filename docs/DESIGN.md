@@ -425,6 +425,42 @@ takes that role (`native/src/portal.rs`):
 * With a session bus, GApplication apps also behave as on a desktop: they
   can be single-instance and are activatable.
 
+## File choosers
+
+The compositor also serves `org.freedesktop.portal.FileChooser` on the
+portal connection (`native/src/filechooser.rs`, version 4). GTK 4.18 uses
+the portal even unsandboxed once it is on the bus, and so does Chromium.
+
+* **Folders go to Android.** `OpenFile` with `directory` calls
+  `NativeCallbacks.onPickFolder`. `AwbApp` starts the invisible
+  `FolderPickerActivity` on the last focused window's display, which runs
+  `ACTION_OPEN_DOCUMENT_TREE` (starting at `current_folder` if it is under
+  `/sdcard`). The tree URI is mapped to the chroot, where
+  `/data/debian/enter` bind-mounts this user's shared storage at `/sdcard`:
+  - `com.android.externalstorage.documents` `primary:<rel>` becomes
+    `/sdcard/<rel>`.
+  - Downloads (`downloads`, `raw:/storage/emulated/0/...`) becomes
+    `/sdcard/Download/...`.
+  - Anything else (Drive, SD cards, USB) isn't in the chroot. The app shows
+    a toast and opens the picker again.
+  The answer comes back through `Native.folderPicked` as `file://` URIs.
+  DocumentsUI refuses the storage root and `Download` itself ("Can't use
+  this folder"); their subfolders are fine.
+* **Files go to GTK.** `OpenFile` without `directory`, `SaveFile` and
+  `SaveFiles` are forwarded to the chroot's xdg-desktop-portal-gtk
+  (`org.freedesktop.impl.portal.desktop.gtk`, bus-activated), as the real
+  frontend does. Android's document picker would return `content://`
+  documents that have no path in the chroot. The request's object path
+  doubles as the backend's handle, so `Request.Close` is passed on.
+  - Close must not block: it runs on zbus's executor, which also has to
+    receive the reply.
+* The backend is GTK 3, so `awb-run.sh` also configures gtk-3.0: no window
+  buttons (`gtk-decoration-layout=:`) and header bars padded clear of the
+  caption rects by `files/gtk3.css`, which `AwbApp` writes next to
+  `gtk.css`. It doesn't follow the dark-mode setting.
+* There is no `parent_window` (we have no xdg-foreign), so the dialogs open
+  as their own windows.
+
 ## Links
 
 * **Out of the chroot.** `awb-run.sh` installs `/usr/local/bin/awb-open`
@@ -544,7 +580,8 @@ es2gears_wayland.
 2. SSD mode (opaque system caption) per the client's decoration preference.
 3. ~~`linux-dmabuf` with Vulkan import and compositing, per-window
    pacing, explicit sync, zero-copy direct mode.~~ Done.
-4. ~~Dark mode and accent colour via the settings portal.~~ Done.
+4. ~~Dark mode and accent colour via the settings portal.~~ Done. Folder
+   pickers through Android's picker (file chooser portal) too.
 5. Clipboard: `wl_data_device` ↔ `ClipboardManager` (text first), then
    drag and drop.
 6. IME: `zwp_text_input_v3` ↔ `InputConnection`.

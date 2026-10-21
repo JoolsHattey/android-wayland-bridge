@@ -144,4 +144,21 @@ impl Host {
             Ok(())
         });
     }
+
+    /// A Linux app wants a folder (file chooser portal): Kotlin opens
+    /// Android's picker and answers with `Native.folderPicked(id, ..)`.
+    /// `initial` is a chroot path to start in, or empty.
+    pub fn pick_folder(&self, id: i32, title: &str, initial: &str) {
+        self.with_env(|env, cb| {
+            let t = env.new_string(title)?;
+            let i = env.new_string(initial)?;
+            env.call_method(
+                cb,
+                "onPickFolder",
+                "(ILjava/lang/String;Ljava/lang/String;)V",
+                &[JValue::Int(id), JValue::Object(&t), JValue::Object(&i)],
+            )?;
+            Ok(())
+        });
+    }
 }

@@ -21,6 +21,17 @@ else
 fi
 IMPORT='@import url("file:///run/awb/gtk.css");'
 grep -qF "$IMPORT" $CFG/gtk.css 2>/dev/null || echo "$IMPORT" >> $CFG/gtk.css
+# GTK 3 (xdg-desktop-portal-gtk's file dialogs, for one): no window buttons,
+# and header bars padded clear of Android's (/run/awb/gtk3.css).
+CFG3=$R/root/.config/gtk-3.0
+mkdir -p $CFG3
+if grep -q '^gtk-decoration-layout' $CFG3/settings.ini 2>/dev/null; then
+    sed -i 's/^gtk-decoration-layout=.*/gtk-decoration-layout=:/' $CFG3/settings.ini
+else
+    printf '[Settings]\ngtk-decoration-layout=:\n' >> $CFG3/settings.ini
+fi
+IMPORT3='@import url("file:///run/awb/gtk3.css");'
+grep -qF "$IMPORT3" $CFG3/gtk.css 2>/dev/null || echo "$IMPORT3" >> $CFG3/gtk.css
 
 # Session bus for the apps, in the app's directory (/run/awb/bus here). The
 # compositor connects to it from Android to serve the settings portal (dark
